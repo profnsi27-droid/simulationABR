@@ -1,0 +1,140 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NSI Interactive — Arbres binaires</title>
+<meta name="claude:search" content="Application de Terminale NSI sur les arbres binaires et les arbres binaires de recherche. On construit des arbres, on anime parcours, récursivité, insertion et suppression, puis on s’exerce avec correction détaillée.">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f4f7fb;--card:#fff;--ink:#17233c;--line:#cbd5e6;--leaf:#1f7a52;--act:#f2a900;--seen:#3565c9;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101828;--card:#1a2438;--ink:#e8eefb;--line:#384766;--leaf:#4cc48b;--seen:#7da2f5}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101828;--card:#1a2438;--ink:#e8eefb;--line:#384766;--leaf:#4cc48b;--seen:#7da2f5}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Atkinson Hyperlegible',system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:12px}h1{margin:8px 0;color:var(--leaf)}h2{font-size:1.15rem}
+nav,.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button.on{background:var(--leaf);color:var(--bg)}input[type=number],input.s{width:90px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
+pre{background:var(--bg);padding:10px;border-radius:6px;overflow-x:auto;font-size:.9rem}
+.tree{overflow-x:auto}.tree svg{display:block;margin:auto}line{stroke:var(--line);stroke-width:2}
+g circle{fill:var(--card);stroke:var(--leaf);stroke-width:3}g text{fill:var(--ink);text-anchor:middle;font-weight:700}
+g.seen circle{fill:var(--seen)}g.seen text{fill:var(--card)}g.act circle{fill:var(--act)}g.act text{fill:#17233c}g.sel circle{stroke-dasharray:5 3;stroke:var(--act)}g .r{fill:var(--leaf)}
+</style></head><body><main>
+<h1>NSI Interactive : arbres binaires</h1><nav id="nav"></nav><div id="app"></div></main>
+<script>
+const $=s=>document.querySelector(s),N=(v,l=null,r=null)=>({v,l,r});
+const clone=t=>t&&N(t.v,clone(t.l),clone(t.r));
+const taille=t=>t?1+taille(t.l)+taille(t.r):0, haut=t=>t?1+Math.max(haut(t.l),haut(t.r)):0;
+const feu=t=>!t?0:!t.l&&!t.r?1:feu(t.l)+feu(t.r);
+const pre=t=>t?[t.v,...pre(t.l),...pre(t.r)]:[], inf=t=>t?[...inf(t.l),t.v,...inf(t.r)]:[], post=t=>t?[...post(t.l),...post(t.r),t.v]:[];
+const bfs=t=>{let f=t?[t]:[],s=[];while(f.length){let n=f.shift();s.push(n.v);n.l&&f.push(n.l);n.r&&f.push(n.r)}return s};
+const ins=(t,v)=>{if(!t)return N(v);v<=t.v?t.l=ins(t.l,v):t.r=ins(t.r,v);return t};
+const abr=l=>l.reduce(ins,null);
+const valide=(t,a=-Infinity,b=Infinity)=>!t||t.v>a&&t.v<=b&&valide(t.l,a,t.v)&&valide(t.r,t.v,b);
+const py=t=>t?`(${t.v}, ${py(t.l)}, ${py(t.r)})`:'()';
+const liste=t=>{let a=[];(function f(n,i){if(!n||i>62)return;a[i]=n.v;f(n.l,2*i+1);f(n.r,2*i+2)})(t,0);return '['+Array.from(a,x=>x??'Δ').join(', ')+']'};
+const objets=t=>{let s=t?`a = Arbre(${t.v})\n`:'a = None\n';(function f(n,p){for(const[k,c]of[['left',n&&n.l],['right',n&&n.r]])if(c){s+=`${p}.${k} = Arbre(${c.v})\n`;f(c,p+'.'+k)}})(t,'a');return s};
+function draw(el,t,cl=()=>'',click,ret){
+ let i=0,pos=new Map;(function f(n,d){if(!n)return;f(n.l,d+1);pos.set(n,[30+i++*46,28+d*66]);f(n.r,d+1)})(t,0);
+ let e='',c='',k=[...pos.keys()];
+ for(const[n,[x,y]]of pos){for(const ch of[n.l,n.r])if(ch){let[a,b]=pos.get(ch);e+=`<line x1="${x}" y1="${y}" x2="${a}" y2="${b}"/>`}
+  c+=`<g class="${cl(n)}" data-i="${k.indexOf(n)}"><circle cx="${x}" cy="${y}" r="20"/><text x="${x}" y="${y+5}">${n.v}</text>${ret&&ret.has(n)?`<text class="r" x="${x+24}" y="${y-13}">${ret.get(n)}</text>`:''}</g>`}
+ let w=Math.max(60,i*46+24),h=Math.max(60,haut(t)*66);
+ el.innerHTML=t?`<svg width="${w}" height="${h}">${e}${c}</svg>`:'<p>Arbre vide (None).</p>';
+ if(click)el.querySelectorAll('g').forEach(g=>g.onclick=()=>click(k[g.dataset.i]))}
+let timer;
+function player(box,F,code){
+ clearInterval(timer);let i=0;if(!F.length){box.innerHTML="<p>Arbre vide.</p>";return}
+ box.innerHTML=`<div class="row"><button id="pv">Précédent</button><button id="pl">Lecture</button><button id="nx">Suivant</button><button id="rz">Début</button><label>Vitesse <input id="sp" type="range" min="1" max="5" value="2"></label><span id="ct"></span></div><div class="tree" id="pt"></div><p id="msg"></p><pre id="st"></pre>${code?`<pre>${code}</pre>`:''}<details><summary>Historique</summary><ol>${F.map(f=>`<li>${f.m}</li>`).join('')}</ol></details>`;
+ const q=s=>box.querySelector(s);
+ const show=()=>{let f=F[i];draw(q('#pt'),f.t,n=>n===f.a?'act':f.s.includes(n)?'seen':'',null,f.ret);q('#msg').innerHTML=f.m;q('#st').textContent=f.x||'';q('#ct').textContent=`Étape ${i+1}/${F.length}`};
+ const stop=()=>{clearInterval(timer);q('#pl').textContent='Lecture'};
+ q('#pv').onclick=()=>{stop();i=Math.max(0,i-1);show()};q('#nx').onclick=()=>{stop();i=Math.min(F.length-1,i+1);show()};q('#rz').onclick=()=>{stop();i=0;show()};
+ q('#pl').onclick=()=>{if(q('#pl').textContent=='Pause')return stop();q('#pl').textContent='Pause';if(i==F.length-1)i=0;show();timer=setInterval(()=>{if(i>=F.length-1)return stop();i++;show()},1800/q('#sp').value)};show()}
+const CODE={
+prefixe:"def prefixe(arbre):\n    if arbre is None:\n        return None\n    print(arbre.data, end='-')\n    prefixe(arbre.left)\n    prefixe(arbre.right)",
+infixe:"def infixe(arbre):\n    if arbre is None:\n        return None\n    infixe(arbre.left)\n    print(arbre.data, end='-')\n    infixe(arbre.right)",
+postfixe:"def postfixe(arbre):\n    if arbre is None:\n        return None\n    postfixe(arbre.left)\n    postfixe(arbre.right)\n    print(arbre.data, end='-')",
+largeur:"def BFS(arbre):\n    file = Queue()\n    file.put(arbre)\n    sol = []\n    while not file.empty():\n        a = file.get()\n        if a is not None:\n            sol.append(a.data)\n            file.put(a.left)\n            file.put(a.right)\n    return sol",
+taille:"def taille(arbre):\n    if arbre is None:\n        return 0\n    return 1 + taille(arbre.left) + taille(arbre.right)",
+hauteur:"def hauteur(arbre):\n    if arbre is None:\n        return 0\n    return 1 + max(hauteur(arbre.left), hauteur(arbre.right))",
+nb_feuilles:"def nb_feuilles(arbre):\n    if arbre is None:\n        return 0\n    if arbre.left is None and arbre.right is None:\n        return 1\n    return nb_feuilles(arbre.left) + nb_feuilles(arbre.right)",
+recherche:"def recherche(arbre, valeur):\n    if arbre is None:\n        return False\n    if arbre.data == valeur:\n        return True\n    return recherche(arbre.left, valeur) or recherche(arbre.right, valeur)"};
+function frames(t,alg,val){
+ let F=[],seen=[],out=[],st=[],ret=new Map;
+ const add=(a,m,x)=>F.push({t,a,s:[...seen],ret:new Map(ret),m,x:x??`Pile d’appels (sommet en haut) :\n${[...st].reverse().join('\n')||'(vide)'}\n\nRésultat : [${out.join(', ')}]`});
+ if(alg=='largeur'){let f=[t];const fx=()=>`File : [${f.map(n=>n.v).join(', ')}]\nRésultat : [${out.join(', ')}]`;add(null,'On enfile la racine.',fx());while(f.length&&t){let n=f.shift();seen.push(n);out.push(n.v);n.l&&f.push(n.l);n.r&&f.push(n.r);add(n,`On défile ${n.v} (premier entré, premier sorti), puis on enfile ses fils.`,fx())}return F}
+ const order=['prefixe','infixe','postfixe'].includes(alg);
+ (function go(n){
+  st.push(`${alg}(${n?n.v:'None'})`);
+  if(!n){let z=alg=='recherche'?false:0;add(null,order?'Cas de base : arbre vide, on remonte.':`Cas de base : None, on renvoie ${z}.`);st.pop();return z}
+  add(n,`Appel sur le nœud ${n.v}.`);
+  const visit=()=>{seen.push(n);out.push(n.v);add(n,`On affiche ${n.v}.`)};
+  let r;
+  if(order){if(alg=='prefixe')visit();go(n.l);if(alg=='infixe')visit();go(n.r);if(alg=='postfixe')visit()}
+  else if(alg=='recherche'){if(n.v==val){r=true}else r=go(n.l)||go(n.r)}
+  else if(alg=='nb_feuilles'&&!n.l&&!n.r)r=1;
+  else{let g=go(n.l),d=go(n.r);r=alg=='taille'?1+g+d:alg=='hauteur'?1+Math.max(g,d):g+d;
+   ret.set(n,r);seen.push(n);add(n,`${n.v} renvoie ${alg=='taille'?`1 + ${g} + ${d}`:alg=='hauteur'?`1 + max(${g}, ${d})`:`${g} + ${d}`} = ${r}.`);st.pop();return r}
+  if(!order){ret.set(n,r);seen.push(n);add(n,`${n.v} renvoie ${r}.`)}
+  st.pop();return r})(t);
+ return F}
+function exemple(){return N(9,N(8,N(6),N(2,N(1))),N(7,null,N(5,N(4),N(3))))}
+let arbre=exemple(),sel=null;
+function labo(){
+ $('#app').innerHTML=`<section><h2>1. Construire un arbre</h2><p>Touche un nœud pour le sélectionner.</p><div class="row"><button id="ex">Exemple du cours (§4)</button><button id="e4">Exercice 4</button><button id="vd">Arbre vide</button></div><div class="tree" id="ed"></div><div class="row"><input id="val" class="s" type="number" value="10"><button data-a="l">Fils gauche</button><button data-a="r">Fils droit</button><button data-a="m">Modifier / racine</button><button data-a="d">Supprimer le sous-arbre</button></div><p id="info"></p><pre id="rep"></pre></section>
+ <section><h2>2. Exécuter un algorithme pas à pas</h2><div class="row"><select id="alg">${Object.keys(CODE).map(k=>`<option>${k}</option>`).join('')}</select><label>Valeur cherchée <input id="cv" type="number" value="2"></label><button id="go">Animer</button></div><div id="pb"></div></section><section><h2>Comparer les quatre parcours</h2><pre id="cmp"></pre></section>`;
+ const maj=()=>{draw($('#ed'),arbre,n=>n===sel?'sel':'',n=>{sel=n;maj()});$('#info').textContent=sel?`Sélection : ${sel.v}. Sous-arbre gauche : ${py(sel.l)} ; droit : ${py(sel.r)}`:`Taille ${taille(arbre)}, hauteur ${haut(arbre)}, feuilles ${feu(arbre)}`;
+  $('#rep').textContent=`# Objets\n${objets(arbre)}\n# Tuples\n${py(arbre)}\n\n# Liste (fils aux indices 2i+1 et 2i+2)\n${liste(arbre)}`;$('#cmp').textContent=`préfixe  : ${pre(arbre).join(' ')}\ninfixe   : ${inf(arbre).join(' ')}\npostfixe : ${post(arbre).join(' ')}\nlargeur  : ${bfs(arbre).join(' ')}`;clearInterval(timer);$('#pb').innerHTML=''};
+ $('#ex').onclick=()=>{arbre=exemple();sel=null;maj()};$('#e4').onclick=()=>{arbre=N(4,N(3,N(6)),N(1,N(2),N(7,N(9))));sel=null;maj()};$('#vd').onclick=()=>{arbre=sel=null;maj()};
+ document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{let v=+$('#val').value,a=b.dataset.a;if(!arbre){if(a=='m')arbre=N(v)}else if(sel){if(a=='m')sel.v=v;else if(a=='d'){if(sel===arbre)arbre=null;else(function f(n){if(!n)return;if(n.l===sel)n.l=null;else if(n.r===sel)n.r=null;else{f(n.l);f(n.r)}})(arbre);sel=null}else if(!sel[a]&&taille(arbre)<31)sel[a]=N(v)}maj()});
+ $('#go').onclick=()=>{let a=$('#alg').value;player($('#pb'),frames(clone(arbre),a,+$('#cv').value),CODE[a])};maj()}
+let B=abr([11,7,29,3,9,6,17,55,5,42,71]);
+function pageABR(){
+ $('#app').innerHTML=`<section><h2>Arbre binaire de recherche</h2><p>Convention du cours : sous-arbre gauche ≤ nœud &lt; sous-arbre droit, à tous les niveaux.</p><div class="tree" id="bt"></div><div class="row"><input id="bv" class="s" type="number" value="6"><button data-o="s">Rechercher</button><button data-o="i">Insérer</button><button data-o="d">Supprimer</button><button data-o="min">Minimum</button><button data-o="max">Maximum</button><button id="br">Réinitialiser</button></div><label><input type="checkbox" id="vr"> Variante de suppression : plus petit du sous-arbre droit</label><div id="pb"></div></section>`;
+ const maj=()=>draw($('#bt'),B);
+ $('#br').onclick=()=>{B=abr([11,7,29,3,9,6,17,55,5,42,71]);pageABR()};
+ document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{
+  let o=b.dataset.o,v=+$('#bv').value,F=[],path=[],n=B,p=null;
+  const add=(a,m)=>F.push({t:clone(B),_a:a,m});
+  const snap=(a,m)=>{let t=clone(B),map=new Map;(function f(x,y){if(x){map.set(x,y);f(x.l,y.l);f(x.r,y.r)}})(B,t);F.push({t,a:map.get(a),s:path.map(x=>map.get(x)).filter(Boolean),m})};
+  if(o=='min'||o=='max'){let k=o=='min'?'l':'r';while(n){snap(n,n[k]?`On descend à ${o=='min'?'gauche':'droite'} depuis ${n.v}.`:`${n.v} est le ${o}imum.`);path.push(n);n=n[k]}}
+  else{while(n&&!(o!='i'&&n.v==v)){let g=v<=n.v;snap(n,`${v} ${g?'≤':'&gt;'} ${n.v} : on va à ${g?'gauche':'droite'}.`);path.push(n);p=n;n=g?n.l:n.r}
+   if(o=='i'){if(taille(B)<31){let x=N(v);if(!p)B=x;else p[v<=p.v?'l':'r']=x;snap(x,`Place libre : ${v} devient une feuille.`)}}
+   else if(!n)snap(null,`Branche vide : ${v} est absent.`);
+   else if(o=='s')snap(n,`${v} trouvé après ${path.length+1} comparaison(s).`);
+   else{const lien=(par,old,neu)=>{if(!par)B=neu;else if(par.l===old)par.l=neu;else par.r=neu};
+    snap(n,`Nœud ${v} trouvé. Père : ${p?p.v:'aucun (c’est la racine)'}.`);
+    if(n.l&&n.r){let droite=$('#vr').checked,k=droite?'l':'r',q=n,m=droite?n.r:n.l;while(m[k]){q=m;m=m[k]}
+     snap(m,`Deux fils : on choisit ${m.v}, ${droite?'le plus petit à droite (variante)':'le plus grand à gauche'}.`);
+     lien(q,m,droite?m.r:m.l);snap(n,`On décroche ${m.v} (au plus un fils).`);n.v=m.v;snap(n,`${m.v} remplace la valeur ${v}.`)}
+    else{let c=n.l||n.r;lien(p,n,c);snap(c||p,c?`Un seul fils : le lien du père est redirigé vers ${c.v}.`:'Feuille : on supprime le lien père-fils.')}}}
+  player($('#pb'),F);maj()});maj()}
+function cout(){
+ $('#app').innerHTML=`<section><h2>Coût de la recherche (pire cas)</h2><label>Taille n = <b id="nv"></b><input id="n" type="range" min="1" max="1023" value="15" style="width:100%"></label><div id="g"></div><p>Le coût dépend de la <b>hauteur</b> : un ABR ne garantit O(log n) que s’il reste équilibré. Dégénéré : O(n).</p><h2>Observer la forme</h2><div class="row"><button id="d">Dégénéré</button><button id="e">Équilibré</button></div><div class="tree" id="ct"></div><p id="cm"></p></section>`;
+ const bar=(l,v,m)=>`<p>${l} : ${v} nœud(s) visité(s)</p><div style="height:14px;width:${Math.max(.5,v/m*100)}%;background:var(--seen)"></div>`;
+ $('#n').oninput=()=>{let n=+$('#n').value,h=Math.floor(Math.log2(n))+1;$('#nv').textContent=n;$('#g').innerHTML=bar('Arbre dégénéré',n,n)+bar('Arbre équilibré',h,n)};$('#n').oninput();
+ const f=l=>{let t=abr(l);draw($('#ct'),t);$('#cm').textContent=`7 nœuds, hauteur ${haut(t)} : au pire ${haut(t)} nœuds visités.`};$('#d').onclick=()=>f([1,2,3,4,5,6,7]);$('#e').onclick=()=>f([4,2,6,1,3,5,7]);$('#e').onclick()}
+function cours(){$('#app').innerHTML=`<section><h2>Vocabulaire</h2><p>Un arbre binaire est soit vide (<code>None</code>), soit un nœud avec un sous-arbre gauche et un sous-arbre droit. La <b>racine</b> est le nœud du haut ; une <b>feuille</b> n’a aucun fils.</p><p><b>Taille</b> : nombre de nœuds. <b>Hauteur</b> (cours) : arbre vide 0, donc une feuille a pour hauteur 1. L’article sur les ABR compte 0 pour une feuille.</p><pre>class Arbre:\n    def __init__(self, data):\n        self.data = data\n        self.left = None\n        self.right = None</pre></section>
+<section><h2>Parcours</h2><p>Préfixe : racine, gauche, droite. Infixe : gauche, racine, droite. Postfixe : gauche, droite, racine. Ces trois parcours sont en profondeur. Le parcours en largeur va niveau par niveau avec une file.</p></section>
+<section><h2>Activité du cours : exercice 6</h2><p>Dessine l’arbre représenté par <code>[3, 4, Δ, 7, 5]</code> (Δ : sous-arbre vide).</p><details><summary>Dessin construit par l’application</summary><div class="tree" id="x6"></div></details></section>
+<section><h2>ABR et formes d’arbres</h2><p>Gauche ≤ nœud &lt; droite, récursivement. Le parcours infixe donne les clés triées. <b>Parfait</b> : tous les niveaux remplis. <b>Complet</b> : dernier niveau rempli depuis la gauche. <b>Équilibré</b> (définition de l’article) : tous les chemins racine-feuille ont la même longueur. <b>Dégénéré</b> : au plus un fils par nœud.</p></section>`;draw($('#x6'),N(3,N(4,N(7),N(5))))}
+let S={};try{S=JSON.parse(localStorage.getItem('nsiA'))||{}}catch(e){}
+function exos(){
+ $('#app').innerHTML=`<section><h2>Exercices (générés par l’application)</h2><div class="row"><select id="ty">${['préfixe','infixe','postfixe','largeur','taille','hauteur','feuilles','ABR ?','insertion','suppression'].map(x=>`<option>${x}</option>`).join('')}</select><select id="lv"><option value="4">Débutant</option><option value="7">Intermédiaire</option><option value="11">Avancé</option></select><button id="new">Nouvel exercice</button></div><div id="q"></div></section>`;
+ const make=()=>{clearInterval(timer);let ty=$('#ty').value,k=+$('#lv').value,set=new Set;while(set.size<k)set.add(1+Math.random()*60|0);let v=[...set],t=abr(v),Q,A,H,E,alg;
+  if(['préfixe','infixe','postfixe','largeur'].includes(ty)){alg={préfixe:'prefixe',infixe:'infixe',postfixe:'postfixe',largeur:'largeur'}[ty];A={préfixe:pre,infixe:inf,postfixe:post,largeur:bfs}[ty](t).join(' ');Q=`Donne le parcours ${ty} (valeurs séparées par des espaces).`;H={préfixe:'Racine avant ses sous-arbres.',infixe:'Tout le sous-arbre gauche avant la racine.',postfixe:'La racine en dernier.',largeur:'Niveau par niveau.'}[ty];E=['Repère la racine et ses deux sous-arbres.',H,'Applique la même règle dans chaque sous-arbre.']}
+  else if(ty=='taille'||ty=='hauteur'||ty=='feuilles'){alg={taille:'taille',hauteur:'hauteur',feuilles:'nb_feuilles'}[ty];A=String({taille,hauteur:haut,feuilles:feu}[ty](t));Q=`Quelle est la valeur de ${alg}(arbre) ?`;H={taille:'Compte tous les nœuds.',hauteur:'Compte les nœuds du plus long chemin ; vide = 0.',feuilles:'Une feuille n’a aucun fils.'}[ty];E=['Cas de base : None renvoie 0.',H,`Résultat : ${A}.`]}
+  else if(ty=='ABR ?'){if(Math.random()<.5){let n=t;while(n.l)n=n.l;n.v=99}A=valide(t)?'oui':'non';Q='Cet arbre est-il un ABR ? (oui / non)';H='Vérifie chaque sous-arbre entier, pas seulement les fils.';E=[`Parcours infixe : ${inf(t).join(' ')}.`,A=='oui'?'Chaque nœud respecte gauche ≤ nœud < droite.':'La suite n’est pas croissante : une clé est mal placée.'];alg='infixe'}
+  else if(ty=='insertion'){let x;do x=1+Math.random()*60|0;while(set.has(x));let n=t,p,path=[];while(n){p=n;path.push(n.v);n=x<=n.v?n.l:n.r}A=String(p.v);Q=`On insère ${x}. Quel sera son père ?`;H='Descends en comparant jusqu’à une place libre.';E=[`Chemin : ${path.join(' → ')}.`,`${x} devient le fils ${x<=p.v?'gauche':'droit'} de ${p.v}.`]}
+  else{let all=[];(function f(n){if(n){all.push(n);f(n.l);f(n.r)}})(t);let n=all[Math.random()*all.length|0],c=!!n.l+!!n.r;A=String(c);Q=`On veut supprimer ${n.v}. Combien de fils a-t-il (0, 1 ou 2) ?`;H='Le nombre de fils détermine le cas de suppression.';E=[`${n.v} a ${c} fils.`,['On supprime le lien père-fils.','On redirige le lien du père vers le fils unique.','On remplace sa valeur par le plus grand du sous-arbre gauche, puis on décroche ce nœud.'][c]]}
+  $('#q').innerHTML=`<div class="tree" id="qt"></div><p>${Q}</p><div class="row"><input id="rp" aria-label="Ta réponse"><button id="ok">Vérifier</button><button id="hi">Indice</button></div><div id="fb"></div><div id="pb"></div>`;draw($('#qt'),t);
+  let done=false;
+  $('#hi').onclick=()=>$('#fb').textContent=H;
+  $('#ok').onclick=()=>{let r=$('#rp').value.trim().toLowerCase().split(/[\s,;-]+/),a=A.split(' '),good=r.join(' ')==A,nb=a.filter((x,i)=>x==r[i]).length;
+   if(!done){let s=S[ty]||[0,0];S[ty]=[s[0]+good,s[1]+1];done=true;try{localStorage.setItem('nsiA',JSON.stringify(S))}catch(e){}}
+   $('#fb').innerHTML=`<p><b>${good?'Correct':nb&&a.length>1?'Partiellement correct':'Incorrect'}</b>${!good&&a.length>1?` : première erreur à la position ${a.findIndex((x,i)=>x!=r[i])+1||a.length+1}. ${H}`:!good?' : '+H:''}</p><details${good?' open':''}><summary>Voir la correction</summary><p>Réponse : <b>${A}</b></p><ol>${E.map(x=>`<li>${x.replace('<','&lt;')}</li>`).join('')}</ol>${alg?'<button id="an">Voir l’animation</button>':''}</details><button id="sim">Exercice similaire</button>`;
+   $('#sim').onclick=make;if(alg)$('#an').onclick=()=>player($('#pb'),frames(t,alg),CODE[alg])}};
+ $('#new').onclick=make;make()}
+function progres(){let e=Object.entries(S);$('#app').innerHTML=`<section><h2>Ma progression</h2>${e.length?e.map(([k,[a,b]])=>`<p>${k} : ${a}/${b} réussi(s) au premier essai ${a/b<.7?'(à revoir)':b>=3?'(maîtrisé)':''}</p><progress max="${b}" value="${a}"></progress>`).join(''):'<p>Aucun exercice pour l’instant. Commence par l’onglet Exercices.</p>'}<div class="row"><button id="rs">Effacer ma progression</button></div></section>`;$('#rs').onclick=()=>{S={};try{localStorage.removeItem('nsiA')}catch(e){}progres()}}
+const P={cours:['Cours',cours],labo:['Laboratoire',labo],abr:['ABR',pageABR],cout:['Complexité',cout],exos:['Exercices',exos],progres:['Progression',progres]};
+function route(){clearInterval(timer);let h=location.hash.slice(1);if(!P[h])h='labo';$('#nav').innerHTML=Object.entries(P).map(([k,[l]])=>`<button class="${k==h?'on':''}" data-p="${k}">${l}</button>`).join('');document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>location.hash=b.dataset.p);P[h][1]()}
+onhashchange=route;route();
+</script></body></html>
